@@ -33,6 +33,30 @@ flowchart LR
 
 The server accepts the request, pushes a job to Redis-backed BullMQ, and returns immediately. Workers run in separate processes — add more workers to scale throughput without touching the API.
 
+### What happens on a signup
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S as Express server
+    participant Q as BullMQ queue (Redis)
+    participant W as Worker process
+
+    C->>S: POST /api/user
+    S->>S: create user
+    S->>Q: add job to "email-queue"
+    S-->>C: 201 Created
+    Note over C,S: the request is done here
+    W->>Q: fetch next job
+    Q-->>W: {from, to, subject}
+    W->>W: send verification email (about 2 s)
+    W->>Q: mark job complete
+```
+
+Sending the email inline would hold every signup request open for about two seconds. With the queue, the response time is the cost of one Redis write, and a slow or failing mail provider cannot take the API down with it.
+
+To keep the focus on the queueing pattern, the user store is in memory and the mail send is simulated with a delay.
+
 ---
 
 ## Stack
